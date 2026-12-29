@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# Builds and deploys any commit or tag, without changing your working tree.
+# Builds and deploys any step from steps.txt, or any commit, without changing your working tree.
 #   ./scripts/deploy.sh step-00-before
 #   ./scripts/deploy.sh                 (the current commit)
 source "$(dirname "$0")/lib.sh"
 
-ref="${1:-HEAD}"
+name="${1:-HEAD}"
+ref="$(awk -v step="$name" '$1 == step { print $2 }' "$ROOT/scripts/steps.txt")"
+ref="${ref:-$name}"
 tag="$(git -C "$ROOT" rev-parse --short "$ref^{commit}")"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 git -C "$ROOT" archive "$ref" src k8s | tar -x -C "$work"
 
-title "Deploying $ref ($tag)"
+title "Deploying $name ($tag)"
 for service in orders:Orders payments:Payments; do
   name="${service%%:*}-api"
   project="${service##*:}.Api"

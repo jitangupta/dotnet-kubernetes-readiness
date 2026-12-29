@@ -1,0 +1,10 @@
+step-00-before 5041f3e746cf
+step-01-config-order 61e236ade46d
+step-02-secrets eaebb02fab1c
+step-03-dockerfile ca6e8e004c96
+step-04-health-checks 909f125cef1e
+step-05-logging 6f9ea26a0e67
+step-06-shared-state c1d952ff6e80
+step-07-background-jobs 91a7466b9ef2
+step-08-graceful-shutdown d73c0a2d1e4b
+step-09-resources 32d271fe72ef

@@ -6,15 +6,15 @@ Every "before" and "after" below was measured by a script in [`demo/`](demo), an
 
 | | Check | Before | After | Fix |
 |---|---|---|---|---|
-| 1 | Change a setting with an environment variable | Ignored | Used | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/step-01-config-order) |
-| 2 | Look for the database password in the image | Found | Not there | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/step-02-secrets) |
-| 3 | Inspect the image | 963 MB, root, includes the SDK | 174 MB, non-root, no SDK | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/step-03-dockerfile) |
-| 4 | Stop the database for 60 seconds | 13 container restarts | 0 restarts, and the deep check names SQL Server | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/step-04-health-checks) |
-| 5 | Find one order in the logs of both services | No logs at all | One trace ID finds it | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/step-05-logging) |
-| 6 | Log in, then make 30 requests | Logged out 20 times | 0 times | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/step-06-shared-state) |
-| 7 | Place 30 orders, count the emails | 89 emails | 30 emails | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/step-07-background-jobs) |
-| 8 | Deploy while customers are ordering | 8 of 200 orders failed | 0 of 244 failed | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/step-08-graceful-shutdown) |
-| 9 | Ask .NET how much memory it can use | 6,017 MB, the whole node | 192 MB, its real share | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/step-09-resources) |
+| 1 | Change a setting with an environment variable | Ignored | Used | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/61e236ade46d) |
+| 2 | Look for the database password in the image | Found | Not there | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/eaebb02fab1c) |
+| 3 | Inspect the image | 963 MB, root, includes the SDK | 174 MB, non-root, no SDK | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/ca6e8e004c96) |
+| 4 | Stop the database for 60 seconds | 13 container restarts | 0 restarts, and the deep check names SQL Server | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/909f125cef1e) |
+| 5 | Find one order in the logs of both services | No logs at all | One trace ID finds it | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/6f9ea26a0e67) |
+| 6 | Log in, then make 30 requests | Logged out 20 times | 0 times | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/c1d952ff6e80) |
+| 7 | Place 30 orders, count the emails | 89 emails | 30 emails | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/91a7466b9ef2) |
+| 8 | Deploy while customers are ordering | 8 of 200 orders failed | 0 of 244 failed | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/d73c0a2d1e4b) |
+| 9 | Ask .NET how much memory it can use | 6,017 MB, the whole node | 192 MB, its real share | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/32d271fe72ef) |
 
 The numbers for checks 4, 6, 7 and 8 change a little from run to run.
 
@@ -47,7 +47,7 @@ A full run takes about 4 minutes. To see a single fix, deploy the steps on eithe
 ./scripts/deploy.sh step-06-shared-state && ./demo/06-shared-state.sh  # passes
 ```
 
-`deploy.sh` accepts any tag or commit and leaves your working files alone. The scripts only touch the `kind-k8s-readiness` cluster, never the one you have selected in kubectl.
+`deploy.sh` accepts any step name from [`scripts/steps.txt`](scripts/steps.txt), or any commit, and leaves your working files alone. The scripts only touch the `kind-k8s-readiness` cluster, never the one you have selected in kubectl.
 
 ## How it fits together
 

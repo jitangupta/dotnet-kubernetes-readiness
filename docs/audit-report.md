@@ -13,15 +13,15 @@ What a client receives after an audit. This one describes the `step-00-before` v
 
 | Priority | Finding | Evidence | Fix | Step |
 |---|---|---|---|---|
-| **Critical** | Database password is inside the image | Readable in `/app/appsettings.json` | Load it from Key Vault or a Secret, then **change the password** | [2](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/step-02-secrets) |
-| **Critical** | Login and cart only work on one pod | 30 requests after login: logged out 20 times, cart missing 16 times | Keep sessions and Data Protection keys in Redis | [6](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/step-06-shared-state) |
-| **Critical** | Every pod sends the same email | 30 orders produced 89 emails | Claim each order in the database before sending | [7](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/step-07-background-jobs) |
-| **High** | A database outage restarts the app | 60 seconds without SQL Server caused 13 restarts | Separate the liveness, readiness and deep checks | [4](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/step-04-health-checks) |
-| **High** | Orders fail during a deployment | 8 of 200 orders failed during one deployment | Add a readiness probe, a `preStop` pause and a short connection lifetime | [4](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/step-04-health-checks), [8](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/step-08-graceful-shutdown) |
-| **High** | Environment variables are ignored | Set `EUR`, app still used `USD` | Remove the second `AddJsonFile` call | [1](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/step-01-config-order) |
-| **Medium** | No usable logs | `kubectl logs` shows 0 lines | JSON logs to the console, with a trace ID | [5](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/step-05-logging) |
-| **Medium** | Runs as root and ships the SDK | 963 MB image, user `root` | Multi-stage build on a chiseled image | [3](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/step-03-dockerfile) |
-| **Medium** | No resource requests or limits | Each pod assumed it could use the node's full 6 GB | Set requests and a memory limit | [9](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/step-09-resources) |
+| **Critical** | Database password is inside the image | Readable in `/app/appsettings.json` | Load it from Key Vault or a Secret, then **change the password** | [2](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/eaebb02fab1c) |
+| **Critical** | Login and cart only work on one pod | 30 requests after login: logged out 20 times, cart missing 16 times | Keep sessions and Data Protection keys in Redis | [6](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/c1d952ff6e80) |
+| **Critical** | Every pod sends the same email | 30 orders produced 89 emails | Claim each order in the database before sending | [7](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/91a7466b9ef2) |
+| **High** | A database outage restarts the app | 60 seconds without SQL Server caused 13 restarts | Separate the liveness, readiness and deep checks | [4](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/909f125cef1e) |
+| **High** | Orders fail during a deployment | 8 of 200 orders failed during one deployment | Add a readiness probe, a `preStop` pause and a short connection lifetime | [4](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/909f125cef1e), [8](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/d73c0a2d1e4b) |
+| **High** | Environment variables are ignored | Set `EUR`, app still used `USD` | Remove the second `AddJsonFile` call | [1](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/61e236ade46d) |
+| **Medium** | No usable logs | `kubectl logs` shows 0 lines | JSON logs to the console, with a trace ID | [5](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/6f9ea26a0e67) |
+| **Medium** | Runs as root and ships the SDK | 963 MB image, user `root` | Multi-stage build on a chiseled image | [3](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/ca6e8e004c96) |
+| **Medium** | No resource requests or limits | Each pod assumed it could use the node's full 6 GB | Set requests and a memory limit | [9](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/32d271fe72ef) |
 
 ## Not fixed, and worth knowing
 
