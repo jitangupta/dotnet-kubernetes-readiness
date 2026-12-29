@@ -1,20 +1,19 @@
 using Dapper;
 using Microsoft.Data.SqlClient;
-using Serilog;
 using Shop.Defaults;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Configuration.AddKeyVaultSecrets("payments-api");
 
-builder.Host.UseSerilog((_, logger) => logger
-    .MinimumLevel.Information()
-    .WriteTo.File("logs/payments-api.log", rollingInterval: RollingInterval.Day));
+builder.AddShopLogging();
 
 builder.Services.AddHealthChecks()
     .AddCheck<SqlHealthCheck>("sql", timeout: TimeSpan.FromSeconds(3));
 
 var app = builder.Build();
+
+app.UseTraceIdHeader();
 
 app.MapShopHealthEndpoints();
 

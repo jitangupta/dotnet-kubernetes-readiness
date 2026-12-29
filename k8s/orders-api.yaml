@@ -49,12 +49,8 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-            - name: logs # removed in the logging step
-              mountPath: /app/logs
       volumes:
         - name: tmp
-          emptyDir: {}
-        - name: logs
           emptyDir: {}
 ---
 apiVersion: v1
