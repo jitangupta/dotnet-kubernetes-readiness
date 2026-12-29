@@ -23,6 +23,14 @@ spec:
           image: orders-api:IMAGE_TAG
           ports:
             - containerPort: 8080
+          # Starting values. Set real ones from a week of production metrics.
+          # There is no CPU limit on purpose: it would slow the app down even when the node is idle.
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
           securityContext:
             runAsNonRoot: true
             allowPrivilegeEscalation: false
