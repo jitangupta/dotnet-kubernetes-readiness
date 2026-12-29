@@ -23,11 +23,28 @@ public class OrderStore(IConfiguration config)
         await db.ExecuteAsync("UPDATE Orders SET PaidAt = SYSUTCDATETIME() WHERE Id = @orderId", new { orderId });
     }
 
-    public async Task<IReadOnlyList<int>> GetUnconfirmedAsync()
+    /// <summary>
+    /// Finds one order that needs a confirmation email and claims it in the same statement, so two pods
+    /// can never claim the same order. READPAST makes other pods skip the locked row instead of waiting.
+    /// If a pod dies after claiming, another pod may claim the order again after 5 minutes.
+    /// </summary>
+    public async Task<int?> ClaimNextUnconfirmedAsync()
     {
         await using var db = Connect();
-        return (await db.QueryAsync<int>(
-            "SELECT TOP (10) Id FROM Orders WHERE PaidAt IS NOT NULL AND ConfirmationSentAt IS NULL ORDER BY Id")).AsList();
+        return await db.QuerySingleOrDefaultAsync<int?>(
+            """
+            WITH NextOrder AS (
+                SELECT TOP (1) Id, ConfirmationClaimedAt
+                FROM Orders WITH (UPDLOCK, ROWLOCK, READPAST)
+                WHERE PaidAt IS NOT NULL
+                  AND ConfirmationSentAt IS NULL
+                  AND (ConfirmationClaimedAt IS NULL
+                       OR ConfirmationClaimedAt < DATEADD(MINUTE, -5, SYSUTCDATETIME()))
+                ORDER BY Id
+            )
+            UPDATE NextOrder SET ConfirmationClaimedAt = SYSUTCDATETIME()
+            OUTPUT INSERTED.Id
+            """);
     }
 
     public async Task MarkConfirmedAsync(int orderId)
