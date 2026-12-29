@@ -4,6 +4,10 @@ metadata:
   name: payments-api
 spec:
   replicas: 3
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0 # never remove an old pod before its replacement is ready
+      maxSurge: 1
   selector:
     matchLabels:
       app: payments-api
@@ -12,6 +16,8 @@ spec:
       labels:
         app: payments-api
     spec:
+      # Must be longer than the preStop sleep plus the 30 seconds .NET allows for requests to finish.
+      terminationGracePeriodSeconds: 45
       containers:
         - name: payments-api
           image: payments-api:IMAGE_TAG
@@ -27,6 +33,12 @@ spec:
           envFrom:
             - secretRef:
                 name: shared-secrets
+          # Keep serving while Kubernetes removes this pod from the Service. Without the pause, new
+          # requests still arrive after the app has stopped listening. Needs Kubernetes 1.30 or newer.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 10
           # Gives a slow start up to 60 seconds. The other probes begin after it passes.
           startupProbe:
             httpGet:

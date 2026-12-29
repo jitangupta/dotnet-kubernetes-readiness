@@ -4,6 +4,10 @@ metadata:
   name: orders-api
 spec:
   replicas: 3
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0 # never remove an old pod before its replacement is ready
+      maxSurge: 1
   selector:
     matchLabels:
       app: orders-api
@@ -12,6 +16,8 @@ spec:
       labels:
         app: orders-api
     spec:
+      # Must be longer than the preStop sleep plus the 30 seconds .NET allows for requests to finish.
+      terminationGracePeriodSeconds: 45
       containers:
         - name: orders-api
           image: orders-api:IMAGE_TAG
@@ -30,6 +36,12 @@ spec:
           env:
             - name: Redis__ConnectionString
               value: redis:6379
+          # Keep serving while Kubernetes removes this pod from the Service. Without the pause, new
+          # requests still arrive after the app has stopped listening. Needs Kubernetes 1.30 or newer.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 10
           # Gives a slow start up to 60 seconds. The other probes begin after it passes.
           startupProbe:
             httpGet:
