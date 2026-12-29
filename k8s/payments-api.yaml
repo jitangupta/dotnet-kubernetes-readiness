@@ -27,13 +27,25 @@ spec:
           envFrom:
             - secretRef:
                 name: shared-secrets
+          # Gives a slow start up to 60 seconds. The other probes begin after it passes.
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: 8080
+            periodSeconds: 2
+            failureThreshold: 30
           livenessProbe:
             httpGet:
-              path: /health
+              path: /health/live
               port: 8080
-            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 8080
             periodSeconds: 5
-            timeoutSeconds: 5
+            timeoutSeconds: 3
           volumeMounts:
             - name: tmp
               mountPath: /tmp

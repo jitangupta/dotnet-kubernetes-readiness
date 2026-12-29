@@ -11,21 +11,12 @@ builder.Host.UseSerilog((_, logger) => logger
     .MinimumLevel.Information()
     .WriteTo.File("logs/payments-api.log", rollingInterval: RollingInterval.Day));
 
+builder.Services.AddHealthChecks()
+    .AddCheck<SqlHealthCheck>("sql", timeout: TimeSpan.FromSeconds(3));
+
 var app = builder.Build();
 
-app.MapGet("/health", async (IConfiguration config) =>
-{
-    try
-    {
-        await using var connection = new SqlConnection(config.GetConnectionString("Shop"));
-        await connection.ExecuteScalarAsync<int>("SELECT 1");
-        return Results.Ok("Healthy");
-    }
-    catch (Exception ex)
-    {
-        return Results.Text($"Unhealthy: {ex.Message}", statusCode: 503);
-    }
-});
+app.MapShopHealthEndpoints();
 
 app.MapPost("/payments", async (PaymentRequest request, IConfiguration config, ILogger<Program> logger) =>
 {

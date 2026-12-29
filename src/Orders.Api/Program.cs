@@ -1,6 +1,4 @@
-using Dapper;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.Data.SqlClient;
 using Orders.Api;
 using Serilog;
 using Shop.Defaults;
@@ -30,25 +28,17 @@ builder.Services.AddHttpClient<PaymentsClient>(client =>
 builder.Services.AddSingleton<OrderStore>();
 builder.Services.AddHostedService<ConfirmationEmailJob>();
 
+builder.Services.AddHealthChecks()
+    .AddCheck<SqlHealthCheck>("sql", timeout: TimeSpan.FromSeconds(3))
+    .AddCheck<PaymentsHealthCheck>("payments-api", timeout: TimeSpan.FromSeconds(3));
+
 var app = builder.Build();
 
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseSession();
 
-app.MapGet("/health", async (IConfiguration config) =>
-{
-    try
-    {
-        await using var connection = new SqlConnection(config.GetConnectionString("Shop"));
-        await connection.ExecuteScalarAsync<int>("SELECT 1");
-        return Results.Ok("Healthy");
-    }
-    catch (Exception ex)
-    {
-        return Results.Text($"Unhealthy: {ex.Message}", statusCode: 503);
-    }
-});
+app.MapShopHealthEndpoints();
 
 app.MapOrderEndpoints();
 app.MapDemoEndpoints();
