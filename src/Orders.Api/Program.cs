@@ -6,9 +6,6 @@ using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Added years ago "to be safe". CreateBuilder already loads this file.
-builder.Configuration.AddJsonFile("appsettings.json", optional: false);
-
 builder.Host.UseSerilog((_, logger) => logger
     .MinimumLevel.Information()
     .WriteTo.File("logs/orders-api.log", rollingInterval: RollingInterval.Day));
