@@ -1,8 +1,11 @@
 using Dapper;
 using Microsoft.Data.SqlClient;
 using Serilog;
+using Shop.Defaults;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Configuration.AddKeyVaultSecrets("payments-api");
 
 builder.Host.UseSerilog((_, logger) => logger
     .MinimumLevel.Information()

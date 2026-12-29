@@ -17,6 +17,10 @@ spec:
           image: payments-api:IMAGE_TAG
           ports:
             - containerPort: 8080
+          # On AKS, set KeyVault__Uri here instead and drop envFrom.
+          envFrom:
+            - secretRef:
+                name: shared-secrets
           livenessProbe:
             httpGet:
               path: /health

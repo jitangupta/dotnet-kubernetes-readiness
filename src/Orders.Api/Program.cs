@@ -3,8 +3,11 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.Data.SqlClient;
 using Orders.Api;
 using Serilog;
+using Shop.Defaults;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Configuration.AddKeyVaultSecrets("orders-api");
 
 builder.Host.UseSerilog((_, logger) => logger
     .MinimumLevel.Information()

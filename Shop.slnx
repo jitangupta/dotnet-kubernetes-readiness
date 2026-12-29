@@ -2,5 +2,9 @@
   <Folder Name="/src/">
     <Project Path="src/Orders.Api/Orders.Api.csproj" />
     <Project Path="src/Payments.Api/Payments.Api.csproj" />
+    <Project Path="src/Shop.Defaults/Shop.Defaults.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Shop.Defaults.Tests/Shop.Defaults.Tests.csproj" />
   </Folder>
 </Solution>

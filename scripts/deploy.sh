@@ -25,6 +25,13 @@ done
 k delete deployment orders-api payments-api --ignore-not-found --wait
 k wait --for=delete pod -l 'app in (orders-api, payments-api)' --timeout=90s 2>/dev/null || true
 
+# The app reads its connection string from this Secret (from step 2 on). It is created here so that
+# no manifest in git contains a password.
+password="$(k get statefulset sqlserver -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="MSSQL_SA_PASSWORD")].value}')"
+k create secret generic shared-secrets --dry-run=client -o yaml \
+  --from-literal="ConnectionStrings__Shop=Server=sqlserver,1433;Database=Shop;User Id=sa;Password=$password;TrustServerCertificate=true;Connect Timeout=3" |
+  k apply -f - >/dev/null
+
 for manifest in "$work"/k8s/*.yaml; do
   sed "s/IMAGE_TAG/$tag/" "$manifest" | k apply -f -
 done
