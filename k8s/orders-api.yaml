@@ -27,6 +27,9 @@ spec:
           envFrom:
             - secretRef:
                 name: shared-secrets
+          env:
+            - name: Redis__ConnectionString
+              value: redis:6379
           # Gives a slow start up to 60 seconds. The other probes begin after it passes.
           startupProbe:
             httpGet:

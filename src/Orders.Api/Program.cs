@@ -16,8 +16,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     });
 builder.Services.AddAuthorization();
 
-builder.Services.AddDistributedMemoryCache();
-builder.Services.AddSession();
+builder.AddSharedState();
 
 builder.Services.AddHttpClient<PaymentsClient>(client =>
     client.BaseAddress = new Uri(builder.Configuration["Payments:BaseUrl"]!));
@@ -27,6 +26,7 @@ builder.Services.AddHostedService<ConfirmationEmailJob>();
 
 builder.Services.AddHealthChecks()
     .AddCheck<SqlHealthCheck>("sql", timeout: TimeSpan.FromSeconds(3))
+    .AddCheck<RedisHealthCheck>("redis", timeout: TimeSpan.FromSeconds(3))
     .AddCheck<PaymentsHealthCheck>("payments-api", timeout: TimeSpan.FromSeconds(3));
 
 var app = builder.Build();
