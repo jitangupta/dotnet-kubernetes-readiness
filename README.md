@@ -18,7 +18,7 @@ Every "before" and "after" below was measured by a script in [`demo/`](demo), an
 
 The numbers for checks 4, 6, 7 and 8 change a little from run to run.
 
-- **[Audit checklist](docs/audit-checklist.md):** 16 checks you can use on your own app, and which ones also apply outside .NET
+- **[Audit checklist](docs/audit-checklist.md):** 17 checks you can use on your own app, and which ones also apply outside .NET
 
 ## Run it
 
@@ -79,6 +79,9 @@ Empty values in `appsettings.json` are the ones each environment has to supply. 
 | `ConnectionStrings:Shop` | `ConnectionStrings__Shop` | both |
 | `Redis:ConnectionString` | `Redis__ConnectionString` | `orders-api` |
 | `Payments:BaseUrl` | `Payments__BaseUrl` | `orders-api`, only if `payments-api` has another address |
+| `Payments:TimeoutSeconds` | `Payments__TimeoutSeconds` | `orders-api`, 5 by default. Keep it well under 30. |
+| `LogOutput` | `LogOutput` | both. Keep it `Console` in containers. Set it to `File` on a VM for daily files. |
+| `LogFilePath` | `LogFilePath` | both, only when `LogOutput` is `File`. For example `/var/log/shop/orders-api-.log`. |
 
 To run the images with Docker Desktop and without Key Vault, first make SQL Server and Redis reachable. With the kind cluster running, use one terminal for each:
 

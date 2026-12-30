@@ -26,7 +26,11 @@ builder.Services.AddAuthorization();
 builder.AddSharedState();
 
 builder.Services.AddHttpClient<PaymentsClient>(client =>
-        client.BaseAddress = new Uri(builder.Configuration["Payments:BaseUrl"]!))
+    {
+        client.BaseAddress = new Uri(builder.Configuration["Payments:BaseUrl"]!);
+        // Keep this well under the 30 seconds .NET allows for requests to finish during a shutdown.
+        client.Timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue<double>("Payments:TimeoutSeconds"));
+    })
     // Shorter than the preStop sleep in k8s/, so no request reuses a connection to a pod that is
     // about to stop. It also spreads traffic to new pods sooner.
     .UseSocketsHttpHandler((handler, _) => handler.PooledConnectionLifetime = TimeSpan.FromSeconds(5));

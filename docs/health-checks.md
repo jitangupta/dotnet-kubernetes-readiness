@@ -72,7 +72,11 @@ Stay up and handle the failure:
 - **A fallback or a clear error**, such as a 503, while everything else keeps working
 - **An alert**, so a person fixes the real cause
 
-**Not done in this repo yet:** the call from `orders-api` to `payments-api` has no retry or circuit breaker, and uses the default 100-second timeout of `HttpClient`. Start with a shorter timeout and a circuit breaker. Do not simply add retries: if a payment succeeded but the reply was lost, a retry could charge the customer twice. That needs an idempotency key, which lets `payments-api` recognize a repeated request.
+**In this repo**, the call from `orders-api` to `payments-api` has a 5-second timeout, set in `Payments:TimeoutSeconds`. The `HttpClient` default is 100 seconds, longer than the 45 seconds a pod gets to shut down, so a deployment could cut an order off halfway.
+
+A circuit breaker is a good next step with high traffic or many upstream services. This demo has one such call, so the timeout is enough.
+
+**Do not simply add retries to payments:** if a payment succeeded but the reply was lost, a retry could charge the customer twice. That needs an idempotency key, which lets `payments-api` recognize a repeated request.
 
 ## What is the deep check for?
 

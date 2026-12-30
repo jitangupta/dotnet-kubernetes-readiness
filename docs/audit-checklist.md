@@ -20,7 +20,8 @@ How to check any .NET service before it moves to Kubernetes. Checks marked **any
 | 14 | Deployments do not fail requests | any | Restart the pods under load and count errors | A few customers see an error on every release |
 | 15 | CPU and memory requests, and a memory limit | any | `kubectl describe pod`, QoS class | One pod can take down a whole node |
 | 16 | Database migrations run once, before the rollout | any | Look for `Database.Migrate()` in startup | Three pods migrate the same database at the same time |
+| 17 | Calls to other services have a timeout shorter than the shutdown time | any | Search for `HttpClient` without a `Timeout`. The .NET default is 100 seconds. | A slow service piles up requests, and a deployment cuts them off halfway |
 
-This repo demonstrates checks 1 to 3, 5 to 11 and 13 to 15. Checks 4, 12 and 16 are in the list because real apps often fail them, but the sample app does not include them.
+This repo demonstrates checks 1 to 3, 5 to 11, 13 to 15 and 17. Checks 4, 12 and 16 are in the list because real apps often fail them, but the sample app does not include them.
 
 A CI pipeline and a container registry are also part of a full audit. This repo leaves them out.
