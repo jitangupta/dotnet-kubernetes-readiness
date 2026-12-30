@@ -12,6 +12,8 @@ RUN dotnet publish Orders.Api/Orders.Api.csproj -c Release -o /app --no-restore
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra
 WORKDIR /app
 COPY --from=build /app .
-# A number and not a name, so Kubernetes can check runAsNonRoot. The image already listens on 8080.
+# A number and not a name, so Kubernetes can check runAsNonRoot.
 USER 1654
+# 8080 is for requests. 8081 is for metrics and the deep health check, so never publish it.
+ENV ASPNETCORE_HTTP_PORTS=8080;8081
 ENTRYPOINT ["dotnet", "Orders.Api.dll"]

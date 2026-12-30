@@ -18,7 +18,6 @@ Every "before" and "after" below was measured by a script in [`demo/`](demo), an
 
 The numbers for checks 4, 6, 7 and 8 change a little from run to run.
 
-- **[Sample audit report](docs/audit-report.md):** what I would send a client about the "before" version
 - **[Audit checklist](docs/audit-checklist.md):** 16 checks you can use on your own app, and which ones also apply outside .NET
 
 ## Run it
@@ -64,7 +63,7 @@ flowchart LR
 
 ## Three details that are easy to miss
 
-**The deep health check must not be a liveness probe.** If it is, Kubernetes answers a database outage by restarting your app over and over. The deep check is for alerts and dashboards.
+**The deep health check must not be a liveness probe.** If it is, Kubernetes answers a database outage by restarting your app over and over. The deep check is for people and dashboards. It is only served on port 8081, next to `/metrics`, and no Service exposes that port. Every 30 seconds the same checks are also published as the Prometheus metric `aspnetcore_healthcheck_status`.
 
 **A `preStop` pause was not enough for zero failed orders.** `orders-api` kept a pooled connection to `payments-api` pods that were about to stop, and 1 of 5,593 orders failed when I restarted it six times under load. Limiting how long a connection lives (`PooledConnectionLifetime`) fixed it: 0 of 10,653 orders failed in the same test.
 

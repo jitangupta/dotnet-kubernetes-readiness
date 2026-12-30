@@ -15,6 +15,9 @@ spec:
     metadata:
       labels:
         app: payments-api
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8081"
     spec:
       # Must be longer than the preStop sleep plus the 30 seconds .NET allows for requests to finish.
       terminationGracePeriodSeconds: 45
@@ -23,6 +26,7 @@ spec:
           image: payments-api:IMAGE_TAG
           ports:
             - containerPort: 8080
+            - containerPort: 8081 # metrics and /health/deep, not in the Service on purpose
           # Starting values. Set real ones from a week of production metrics.
           # There is no CPU limit on purpose: it would slow the app down even when the node is idle.
           resources:

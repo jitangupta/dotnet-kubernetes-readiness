@@ -34,20 +34,18 @@ builder.Services.AddHttpClient<PaymentsClient>(client =>
 builder.Services.AddSingleton<OrderStore>();
 builder.Services.AddHostedService<ConfirmationEmailJob>();
 
-builder.Services.AddHealthChecks()
-    .AddCheck<SqlHealthCheck>("sql", timeout: TimeSpan.FromSeconds(3))
-    .AddCheck<RedisHealthCheck>("redis", timeout: TimeSpan.FromSeconds(3))
-    .AddCheck<PaymentsHealthCheck>("payments-api", timeout: TimeSpan.FromSeconds(3));
+builder.AddShopHealthChecks()
+    .AddDependencyCheck<RedisHealthCheck>("redis")
+    .AddDependencyCheck<PaymentsHealthCheck>("payments-api");
 
 var app = builder.Build();
 
 app.UseTraceIdHeader();
+app.UseShopHealthEndpoints();
 
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseSession();
-
-app.MapShopHealthEndpoints();
 
 app.MapOrderEndpoints();
 app.MapDemoEndpoints();

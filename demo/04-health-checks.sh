@@ -11,7 +11,13 @@ k wait --for=delete pod/sqlserver-0 --timeout=60s >/dev/null
 sleep 60
 after="$(restarts)"
 say "Restarts now: $after"
-deep="$(curl -s -m 15 "$URL/health/deep" || true)"
+
+# The deep check is on a private port. Steps before that change still have it on the public one.
+kubectl --context "kind-$CLUSTER" port-forward deployment/orders-api 18081:8081 >/dev/null 2>&1 &
+forward=$!
+for _ in $(seq 1 10); do curl -s -m 15 -o /dev/null http://localhost:18081/health/deep && break; sleep 1; done
+deep="$(curl -s -m 15 http://localhost:18081/health/deep || curl -s -m 15 "$URL/health/deep" || true)"
+kill "$forward" 2>/dev/null || true
 if [ -n "$deep" ]; then say "/health/deep says: $deep"; else say "/health/deep: not available"; fi
 
 [ "$after" -gt "$before" ] && fail "Kubernetes restarted $((after - before)) healthy containers"

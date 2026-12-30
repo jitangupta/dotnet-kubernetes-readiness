@@ -15,14 +15,12 @@ builder.Configuration.AddKeyVaultSecrets("payments-api", builder.Environment);
 
 builder.AddShopLogging();
 
-builder.Services.AddHealthChecks()
-    .AddCheck<SqlHealthCheck>("sql", timeout: TimeSpan.FromSeconds(3));
+builder.AddShopHealthChecks();
 
 var app = builder.Build();
 
 app.UseTraceIdHeader();
-
-app.MapShopHealthEndpoints();
+app.UseShopHealthEndpoints();
 
 app.MapPost("/payments", async (PaymentRequest request, IConfiguration config, ILogger<Program> logger) =>
 {
