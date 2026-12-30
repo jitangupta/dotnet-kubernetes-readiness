@@ -37,10 +37,13 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-          # On AKS, set KeyVault__Uri here instead and drop envFrom.
+          # On AKS, set KeyVault__Uri below and drop envFrom. While it is empty, Key Vault is not used.
           envFrom:
             - secretRef:
                 name: shared-secrets
+          env:
+            - name: KeyVault__Uri
+              value: ""
           # Keep serving while Kubernetes removes this pod from the Service. Without the pause, new
           # requests still arrive after the app has stopped listening. Needs Kubernetes 1.30 or newer.
           lifecycle:

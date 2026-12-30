@@ -5,13 +5,13 @@ using Shop.Defaults;
 var builder = WebApplication.CreateBuilder(args);
 
 // Added years ago "to be safe". CreateBuilder already loads this file.
-// Environment variables must stay last: the last source wins.
+// The last source wins: files, then environment variables, then Key Vault.
 builder.Configuration
     .AddJsonFile("appsettings.json", optional: false)
     .AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.json", optional: true)
     .AddEnvironmentVariables();
 
-builder.Configuration.AddKeyVaultSecrets("payments-api");
+builder.Configuration.AddKeyVaultSecrets("payments-api", builder.Environment);
 
 builder.AddShopLogging();
 

@@ -70,6 +70,42 @@ flowchart LR
 
 **A Key Vault prefix is not a security boundary.** Secrets are named `shared--...` and `orders-api--...` so that each service loads only its own. But an identity that can read the vault can read all of it. Services that must not see each other's secrets need separate vaults.
 
+## Settings and environment variables
+
+Empty values in `appsettings.json` are the ones each environment has to supply. In an environment variable, `:` becomes `__`.
+
+| Setting | Environment variable | Used by |
+|---|---|---|
+| `KeyVault:Uri` | `KeyVault__Uri` | both, optional |
+| `ConnectionStrings:Shop` | `ConnectionStrings__Shop` | both |
+| `Redis:ConnectionString` | `Redis__ConnectionString` | `orders-api` |
+| `Payments:BaseUrl` | `Payments__BaseUrl` | `orders-api`, only if `payments-api` has another address |
+
+To run the images with Docker Desktop and without Key Vault, first make SQL Server and Redis reachable. With the kind cluster running, use one terminal for each:
+
+```bash
+kubectl --context kind-k8s-readiness port-forward svc/sqlserver 1433:1433
+kubectl --context kind-k8s-readiness port-forward svc/redis 6379:6379
+```
+
+Then build and start both services. Replace `<password>` with the `MSSQL_SA_PASSWORD` value from `infra/dependencies.yaml`:
+
+```bash
+docker build -t payments-api:local -f src/Payments.Api/Dockerfile src
+docker build -t orders-api:local -f src/Orders.Api/Dockerfile src
+docker network create shop
+
+docker run -d --name payments-api --network shop -e "ConnectionStrings__Shop=Server=host.docker.internal,1433;Database=Shop;User Id=sa;Password=<password>;TrustServerCertificate=true;Connect Timeout=3" payments-api:local
+
+docker run -d --name orders-api --network shop -p 5080:8080 -e "ConnectionStrings__Shop=Server=host.docker.internal,1433;Database=Shop;User Id=sa;Password=<password>;TrustServerCertificate=true;Connect Timeout=3" -e "Redis__ConnectionString=host.docker.internal:6379" -e "Payments__BaseUrl=http://payments-api:8080" orders-api:local
+```
+
+To use Key Vault instead, store the connection strings there and pass the vault address. A container has no workload identity, so it also needs a service principal. `-e` without a value copies the variable from your terminal, which keeps the secret out of the command:
+
+```bash
+docker run -d --name payments-api --network shop -e "KeyVault__Uri=https://<vault-name>.vault.azure.net/" -e AZURE_TENANT_ID -e AZURE_CLIENT_ID -e AZURE_CLIENT_SECRET payments-api:local
+```
+
 ## Using Key Vault on AKS
 
 The kind demo uses a Kubernetes Secret, because there is no Key Vault to connect to. On AKS:
@@ -78,7 +114,9 @@ The kind demo uses a Kubernetes Secret, because there is no Key Vault to connect
 2. Give each service's workload identity the **Key Vault Secrets User** role.
 3. Set `KeyVault__Uri` on the Deployment and remove `envFrom`.
 
-The last source wins: `appsettings.json`, then shared secrets, then the service's own secrets, then environment variables.
+The last source wins: `appsettings.json` and `appsettings.{Environment}.json`, then environment variables, then shared secrets, then the service's own secrets.
+
+Key Vault is never used in Development. `dotnet run` uses that environment and reads local values from `appsettings.Development.json`, which is kept out of the image.
 
 The loading order is covered by [unit tests](tests/Shop.Defaults.Tests) that run the real Azure configuration provider against a fake vault. It has **not** been tested against a live vault yet.
 

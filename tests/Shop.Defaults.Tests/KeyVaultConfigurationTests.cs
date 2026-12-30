@@ -1,9 +1,14 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.Internal;
 
 namespace Shop.Defaults.Tests;
 
 public class KeyVaultConfigurationTests
 {
+    private static readonly HostingEnvironment Production = new() { EnvironmentName = Environments.Production };
+    private static readonly HostingEnvironment Development = new() { EnvironmentName = Environments.Development };
+
     private static ConfigurationManager Configuration()
     {
         var configuration = new ConfigurationManager();
@@ -27,7 +32,7 @@ public class KeyVaultConfigurationTests
         });
         var configuration = Configuration();
 
-        configuration.AddKeyVaultSecrets("orders-api", _ => vault);
+        configuration.AddKeyVaultSecrets("orders-api", Production, _ => vault);
 
         Assert.Equal("shared-db", configuration["ConnectionStrings:Shop"]);
         Assert.Equal("orders-smtp", configuration["Smtp:Password"]);
@@ -40,7 +45,7 @@ public class KeyVaultConfigurationTests
     {
         var configuration = Configuration();
 
-        configuration.AddKeyVaultSecrets("orders-api", _ => new FakeVault(new()
+        configuration.AddKeyVaultSecrets("orders-api", Production, _ => new FakeVault(new()
         {
             ["orders-api--ConnectionStrings--Shop"] = "orders-db",
             ["shared--ConnectionStrings--Shop"] = "shared-db",
@@ -54,7 +59,7 @@ public class KeyVaultConfigurationTests
     {
         var configuration = Configuration();
 
-        configuration.AddKeyVaultSecrets("orders-api", _ => new FakeVault(new()
+        configuration.AddKeyVaultSecrets("orders-api", Production, _ => new FakeVault(new()
         {
             ["shared--Store--Currency"] = "from-vault",
         }));
@@ -63,24 +68,35 @@ public class KeyVaultConfigurationTests
     }
 
     [Fact]
-    public void Environment_variable_overrides_the_vault()
+    public void Vault_overrides_environment_variables()
     {
-        Environment.SetEnvironmentVariable("EnvWins__Value", "from-environment");
+        Environment.SetEnvironmentVariable("VaultWins__Value", "from-environment");
         try
         {
             var configuration = Configuration();
 
-            configuration.AddKeyVaultSecrets("orders-api", _ => new FakeVault(new()
+            configuration.AddKeyVaultSecrets("orders-api", Production, _ => new FakeVault(new()
             {
-                ["shared--EnvWins--Value"] = "from-vault",
+                ["shared--VaultWins--Value"] = "from-vault",
             }));
 
-            Assert.Equal("from-environment", configuration["EnvWins:Value"]);
+            Assert.Equal("from-vault", configuration["VaultWins:Value"]);
         }
         finally
         {
-            Environment.SetEnvironmentVariable("EnvWins__Value", null);
+            Environment.SetEnvironmentVariable("VaultWins__Value", null);
         }
+    }
+
+    [Fact]
+    public void Vault_is_not_used_in_development()
+    {
+        var configuration = Configuration();
+
+        configuration.AddKeyVaultSecrets(
+            "orders-api", Development, _ => throw new InvalidOperationException("should not connect"));
+
+        Assert.Equal("from-json", configuration["Store:Currency"]);
     }
 
     [Fact]
@@ -89,7 +105,7 @@ public class KeyVaultConfigurationTests
         var configuration = new ConfigurationManager();
         var sources = configuration.Sources.Count;
 
-        configuration.AddKeyVaultSecrets("orders-api", _ => throw new InvalidOperationException("should not connect"));
+        configuration.AddKeyVaultSecrets("orders-api", Production, _ => throw new InvalidOperationException("should not connect"));
 
         Assert.Equal(sources, configuration.Sources.Count);
     }
