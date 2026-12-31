@@ -48,6 +48,22 @@ A full run takes about 4 minutes. To see a single fix, deploy the steps on eithe
 
 `deploy.sh` accepts any step name from [`scripts/steps.txt`](scripts/steps.txt), or any commit, and leaves your working files alone. The scripts only touch the `kind-k8s-readiness` cluster, never the one you have selected in kubectl.
 
+## Compare before and after
+
+To show both versions side by side, run them in two clusters. Docker needs about 6 GB of memory, and ports 8080 and 8090 must be free.
+
+```bash
+./scripts/compare-up.sh               # shop-before (step 0) and shop-after (current commit)
+
+source scripts/use.sh before          # in the first terminal, http://localhost:8090
+source scripts/use.sh after           # in the second terminal, http://localhost:8080
+version                               # what is running in this terminal's cluster
+
+./scripts/compare-down.sh             # deletes both, and no other cluster
+```
+
+`use.sh` works in bash and zsh and adds a BEFORE or AFTER label to the prompt. Every script you run in that terminal then uses that cluster, and `kc` is `kubectl` for it. For the single-cluster steps above, open a new terminal.
+
 ## How it fits together
 
 ```mermaid
