@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Place one order, then find it in the logs of both services with a single ID.
 source "$(dirname "$0")/../scripts/lib.sh"
-title "5. Logging: follow one order across both services"
+title "6. Logging: follow one order across both services"
 
 headers="$(mktemp)"
 trap 'rm -f "$headers"' EXIT

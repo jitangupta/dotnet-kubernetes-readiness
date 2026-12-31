@@ -10,19 +10,20 @@ Every "before" and "after" below was measured by a script in [`demo/`](demo), an
 | 2 | Look for the database password in the image | Found | Not there | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/eaebb02fab1c) |
 | 3 | Inspect the image | 963 MB, root, includes the SDK | 174 MB, non-root, no SDK | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/ca6e8e004c96) |
 | 4 | Stop the database for 60 seconds | 13 container restarts | 0 restarts, and the deep check names SQL Server | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/909f125cef1e) |
-| 5 | Find one order in the logs of both services | No logs at all | One trace ID finds it | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/6f9ea26a0e67) |
-| 6 | Log in, then make 30 requests | Logged out 20 times | 0 times | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/c1d952ff6e80) |
-| 7 | Place 30 orders, count the emails | 89 emails | 30 emails | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/91a7466b9ef2) |
-| 8 | Deploy while customers are ordering | 8 of 200 orders failed | 0 of 244 failed | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/d73c0a2d1e4b) |
-| 9 | Ask .NET how much memory it can use | 6,017 MB, the whole node | 192 MB, its real share | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/32d271fe72ef) |
+| 5 | Deploy while customers are ordering | 8 of 200 orders failed | 0 of 244 failed | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/d73c0a2d1e4b) |
+| 6 | Find one order in the logs of both services | No logs at all | One trace ID finds it | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/6f9ea26a0e67) |
+| 7 | Log in, then make 30 requests | Logged out 20 times | 0 times | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/c1d952ff6e80) |
+| 8 | Ask .NET how much memory it can use | 6,017 MB, the whole node | 192 MB, its real share | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/32d271fe72ef) |
+| 9 | Place 30 orders, count the emails | 89 emails | 30 emails | [commit](https://github.com/jitangupta/dotnet-kubernetes-readiness/commit/91a7466b9ef2) |
 
-The numbers for checks 4, 6, 7 and 8 change a little from run to run.
+The numbers for checks 4, 5, 7 and 9 change a little from run to run.
 
+- **[Recording runbook](recording/RUNBOOK.md):** the nine audits in video order, with every command
 - **[Audit checklist](docs/audit-checklist.md):** 17 checks you can use on your own app, and which ones also apply outside .NET
 
 ## Run it
 
-You need Docker with about 6 GB of memory, [kind](https://kind.sigs.k8s.io), kubectl, git and bash. On Windows, use WSL. You do not need the .NET SDK or a cloud account.
+You need Docker with about 6 GB of memory, [kind](https://kind.sigs.k8s.io), kubectl, git and bash. On Windows, use WSL or Git Bash. You do not need the .NET SDK or a cloud account.
 
 ```bash
 git clone https://github.com/jitangupta/dotnet-kubernetes-readiness
@@ -42,9 +43,11 @@ cd dotnet-kubernetes-readiness
 A full run takes about 4 minutes. To see a single fix, deploy the steps on either side of it and run one script:
 
 ```bash
-./scripts/deploy.sh step-05-logging && ./demo/06-shared-state.sh       # fails
-./scripts/deploy.sh step-06-shared-state && ./demo/06-shared-state.sh  # passes
+./scripts/deploy.sh step-05-logging && ./demo/07-shared-state.sh       # fails
+./scripts/deploy.sh step-06-shared-state && ./demo/07-shared-state.sh  # passes
 ```
+
+The numbers in step names follow the commit history. The numbers in `demo/` follow the table above and the video, so from 5 on they differ.
 
 `deploy.sh` accepts any step name from [`scripts/steps.txt`](scripts/steps.txt), or any commit, and leaves your working files alone. The scripts only touch the `kind-k8s-readiness` cluster, never the one you have selected in kubectl.
 
@@ -53,7 +56,7 @@ A full run takes about 4 minutes. To see a single fix, deploy the steps on eithe
 To show both versions side by side, run them in two clusters. Docker needs about 6 GB of memory, and ports 8080 and 8090 must be free.
 
 ```bash
-./scripts/compare-up.sh               # shop-before (step 0) and shop-after (current commit)
+./scripts/compare-up.sh               # shop-before (step-00-before) and shop-after (current commit)
 
 source scripts/use.sh before          # in the first terminal, http://localhost:8090
 source scripts/use.sh after           # in the second terminal, http://localhost:8080
@@ -72,7 +75,7 @@ flowchart LR
     orders --> payments[payments-api<br/>3 pods]
     orders --> sql[(SQL Server)]
     payments --> sql
-    orders -. "sessions and cookie keys<br/>(from step 6)" .-> redis[(Redis)]
+    orders -. "sessions and cookie keys<br/>(from step-06-shared-state)" .-> redis[(Redis)]
 ```
 
 `orders-api` handles login, the cart, orders and a background job that emails confirmations. The code that both services share, such as Key Vault, health checks and logging, is in `src/Shop.Defaults`.

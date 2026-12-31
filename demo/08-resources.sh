@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Does the scheduler know what the app needs, and does .NET know its memory limit?
 source "$(dirname "$0")/../scripts/lib.sh"
-title "9. Resources: requests and a memory limit are set"
+title "8. Resources: requests and a memory limit are set"
 
 missing=0
 for name in orders-api payments-api; do

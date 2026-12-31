@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Restart both services while 8 customers keep placing orders.
 source "$(dirname "$0")/../scripts/lib.sh"
-title "8. Shutdown: deploying must not fail customer requests"
+title "5. Shutdown: deploying must not fail customer requests"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

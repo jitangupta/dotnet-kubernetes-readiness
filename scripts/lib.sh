@@ -5,6 +5,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CLUSTER="${CLUSTER:-k8s-readiness}"
 URL="${URL:-http://localhost:8080}"
 
+# Git Bash would turn this path, which is inside the SQL Server container, into a Windows path.
+export MSYS2_ARG_CONV_EXCL=/opt/mssql-tools18
+
 # Always talk to the demo cluster, whatever kubectl context you have selected.
 k() { kubectl --context "kind-$CLUSTER" "$@"; }
 

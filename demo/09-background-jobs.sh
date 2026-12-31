@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Three times, ten customers order at the same moment, with 3 pods running. How many confirmation emails go out?
 source "$(dirname "$0")/../scripts/lib.sh"
-title "7. Background jobs: each customer gets one email, not one per pod"
+title "9. Background jobs: each customer gets one email, not one per pod"
 
 product="email-demo-$(date +%s)"
 for _ in 1 2 3; do

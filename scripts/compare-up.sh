@@ -30,6 +30,8 @@ port_owner() {
     pid="$(netstat.exe -ano -p tcp | tr -d '\r' | awk -v port=":$port" '
       $4 == "LISTENING" && substr($2, length($2) - length(port) + 1) == port { print $5; exit }')"
     if [ -n "$pid" ]; then echo "Windows process $pid"; return; fi
+    # In Git Bash that list is complete. The check below would be wrong there, because Windows is slow to refuse.
+    if [ -z "${WSL_DISTRO_NAME:-}" ]; then return; fi
   fi
   # 7 means the connection was refused, so nothing is listening.
   curl -s -m 2 -o /dev/null "http://127.0.0.1:$port" || status=$?

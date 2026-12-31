@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Log in once, then make 30 requests that land on different pods.
 source "$(dirname "$0")/../scripts/lib.sh"
-title "6. State: users stay logged in when there are 3 pods"
+title "7. State: users stay logged in when there are 3 pods"
 
 cookies="$(mktemp)"
 trap 'rm -f "$cookies"' EXIT
