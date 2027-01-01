@@ -89,6 +89,32 @@ public class KeyVaultConfigurationTests
     }
 
     [Fact]
+    public void The_source_of_a_setting_is_reported()
+    {
+        Environment.SetEnvironmentVariable("SourceTest__FromEnvironment", "environment-value");
+        try
+        {
+            var configuration = Configuration();
+
+            configuration.AddKeyVaultSecrets("orders-api", Production, _ => new FakeVault(new()
+            {
+                ["shared--SourceTest--FromVault"] = "vault-value",
+                ["payments-api--SourceTest--Other"] = "not-for-orders",
+            }));
+
+            var root = (IConfigurationRoot)configuration;
+            Assert.Equal(new("SourceTest:FromVault", "vault-value", "Key Vault"), root.SourceOf("SourceTest:FromVault"));
+            Assert.Equal(new("SourceTest:FromEnvironment", "environment-value", "environment variable"),
+                root.SourceOf("SourceTest:FromEnvironment"));
+            Assert.Equal(new("SourceTest:Other", null, "not set"), root.SourceOf("SourceTest:Other"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SourceTest__FromEnvironment", null);
+        }
+    }
+
+    [Fact]
     public void Vault_is_not_used_in_development()
     {
         var configuration = Configuration();

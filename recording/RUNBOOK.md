@@ -1,211 +1,453 @@
 # Recording runbook
 
-Nine audits, in video order. The left terminal is BEFORE and the right terminal is AFTER.
+Nine audits, in video order. Everything on camera is a normal `git`, `docker`, `kubectl`, `curl` or SQL command.
 
-| Audit | Topic | Format | Windows |
-|---|---|---|---|
-| 1 | Environment variables | Code | One, no cluster |
-| 2 | Key Vault | Code | One, no cluster |
-| 3 | Docker image | Demo | One, Docker images only |
-| 4 | Health checks | Demo | Both, at the same time |
-| 5 | Graceful shutdown | Demo | Both, one at a time |
-| 6 | Logging | Simple output | Both |
-| 7 | Sessions and login keys | Demo | Both |
-| 8 | CPU and memory, OOM kill | Demo | AFTER only |
-| 9 | Background jobs | Code | One |
+| | BEFORE | AFTER |
+|---|---|---|
+| Cluster | `shop-before` | `shop-after` |
+| Address | `localhost:8090` | `localhost:8080` |
+| Code | First commit, `5041f3e` | Latest commit |
 
-## Before you record
+The port decides which cluster gets a request. 8090 always goes to BEFORE and 8080 always goes to AFTER, so one request never reaches both.
 
-Commit first. `compare-up.sh` deploys the last commit to AFTER.
+## Setup, off camera
+
+Use WSL. Create both clusters. This takes about 6 minutes the first time:
 
 ```bash
 ./scripts/compare-up.sh
 ```
 
-Then prepare each terminal and check that it shows the right version:
+Open two terminals and give each one a short name for its own cluster:
 
 ```bash
-source scripts/use.sh before && version     # left:  step-00-before
-source scripts/use.sh after && version      # right: your last commit
+alias k='kubectl --context kind-shop-before'     # left terminal, BEFORE
+alias k='kubectl --context kind-shop-after'      # right terminal, AFTER
 ```
 
-**Start every audit that uses a cluster with `version` in each window you use.** It proves on camera which code is running.
+Check what is running in each:
 
-### What can run at the same time
+```bash
+k get deployments -o wide
+```
 
-| Demos | Both windows at once? | Why |
-|---|---|---|
-| 1, 2, 3, 4, 6, 7, 8 | Yes | The result does not depend on speed. In 4, the number of restarts changes from run to run. |
-| 5 | No | It sends orders as fast as it can, so a second run changes the numbers |
-| 9 | No | Duplicate emails depend on timing, so load changes the count |
-| `oom-kill.sh` | AFTER only | BEFORE has no memory limit |
+From here on, "both" means: run it in the left terminal and in the right terminal.
 
-Do not run anything else while 5 or 9 is running, including the other window.
+To deploy a new commit to AFTER without creating the clusters again:
+
+```bash
+TAG=$(git rev-parse --short HEAD)
+docker build -t orders-api:$TAG -f src/Orders.Api/Dockerfile src
+docker build -t payments-api:$TAG -f src/Payments.Api/Dockerfile src
+kind load docker-image orders-api:$TAG payments-api:$TAG --name shop-after
+
+sed "s/IMAGE_TAG/$TAG/" k8s/payments-api.yaml | kubectl --context kind-shop-after apply -f -
+sed "s/IMAGE_TAG/$TAG/" k8s/orders-api.yaml | kubectl --context kind-shop-after apply -f -
+```
+
+After a rollout, wait about 15 seconds before you call the app. Old pods keep answering while they shut down.
 
 ## Audit 1: Environment variables
 
-Show the old code. The second `AddJsonFile` runs after `CreateBuilder` has loaded the environment variables, so the file wins:
+Show the old and the new code:
 
 ```bash
-git show 5041f3e:src/Orders.Api/Program.cs | head -20
+git diff 5041f3e HEAD -- src/Orders.Api/Program.cs
 ```
 
-Then open `src/Orders.Api/Program.cs`. The order is files, then environment variables, then Key Vault. The last one wins.
+In the old code, `appsettings.json` is loaded again after `CreateBuilder`, so the file wins over environment variables. The new order is files, then environment variables, then Key Vault. The last one wins.
 
-The same setting, passed with `docker -e`:
+How a value is passed with Docker, to show only:
+
+```bash
+docker run -e Store__Currency=EUR ...
+```
+
+In Kubernetes, in both:
+
+```bash
+k set env deployment/orders-api Store__Currency=EUR
+k rollout status deployment/orders-api
+```
+
+```bash
+curl localhost:8090/demo/currency     # BEFORE: USD, ignored
+curl localhost:8080/demo/currency     # AFTER:  EUR, used
+```
+
+Undo it in both:
+
+```bash
+k set env deployment/orders-api Store__Currency-
+```
+
+## Audit 2: Key Vault
+
+### Once, off camera
+
+Create the dummy secrets:
+
+```bash
+az login
+VAULT=kv-dotnet-audit
+RG=rg-dotnet-audit
+VAULT_ID=$(az keyvault show --name $VAULT --resource-group $RG --query id -o tsv)
+
+# Lets you write secrets. Wait a few minutes for it to take effect.
+az role assignment create --role "Key Vault Secrets Officer" \
+  --assignee "$(az ad signed-in-user show --query id -o tsv)" --scope "$VAULT_ID"
+
+az keyvault secret set --vault-name $VAULT --name shared--Demo--ApiKey --value "key-from-key-vault" -o none
+az keyvault secret set --vault-name $VAULT --name orders-api--Demo--Message --value "message from Key Vault" -o none
+az keyvault secret set --vault-name $VAULT --name payments-api--Demo--Message --value "only for payments-api" -o none
+```
+
+A kind cluster has no Azure identity, so create one that can only read secrets, and store it in AFTER:
+
+```bash
+read -r -d '' APP_ID APP_SECRET TENANT_ID <<< "$(az ad sp create-for-rbac --name sp-dotnet-audit \
+  --role 'Key Vault Secrets User' --scopes "$VAULT_ID" --query '[appId,password,tenant]' -o tsv)"
+
+kubectl --context kind-shop-after create secret generic azure-identity \
+  --from-literal=AZURE_CLIENT_ID="$APP_ID" \
+  --from-literal=AZURE_CLIENT_SECRET="$APP_SECRET" \
+  --from-literal=AZURE_TENANT_ID="$TENANT_ID"
+unset APP_SECRET
+```
+
+### On camera, in AFTER
+
+Show the line that adds Key Vault, then the code behind it:
+
+```bash
+git diff 5041f3e HEAD -- src/Orders.Api/Program.cs
+cat src/Shop.Defaults/KeyVaultConfiguration.cs
+```
+
+First, the values from the file:
+
+```bash
+curl localhost:8080/demo/secret
+```
+
+```json
+[{"setting":"Demo:ApiKey","value":"default-key","source":"appsettings.json"},
+ {"setting":"Demo:Message","value":"default message","source":"appsettings.json"}]
+```
+
+Now turn on Key Vault. In `k8s/orders-api.yaml`, change one value:
+
+```yaml
+            - name: KeyVault__Uri
+              value: "https://kv-dotnet-audit.vault.azure.net/"
+```
+
+Deploy the file. `IMAGE_TAG` in it is replaced with the latest commit:
+
+```bash
+sed "s/IMAGE_TAG/$(git rev-parse --short HEAD)/" k8s/orders-api.yaml | k apply -f -
+k rollout status deployment/orders-api
+curl localhost:8080/demo/secret
+```
+
+```json
+[{"setting":"Demo:ApiKey","value":"key-from-key-vault","source":"Key Vault"},
+ {"setting":"Demo:Message","value":"message from Key Vault","source":"Key Vault"}]
+```
+
+- `shared--` secrets go to every service, `orders-api--` secrets only to `orders-api`. The `payments-api--` secret is not loaded here.
+- Secrets are read when the app starts. After changing one, run `k rollout restart deployment/orders-api`.
+- If the rollout hangs, run `k logs -l app=orders-api --tail=20`. The old pods keep serving.
+- The old image does not have `/demo/secret`, so this audit runs in AFTER only.
+- The database password in these clusters still comes from a Kubernetes Secret. Say so.
+
+Turn it off again:
+
+```bash
+git restore k8s/orders-api.yaml
+sed "s/IMAGE_TAG/$(git rev-parse --short HEAD)/" k8s/orders-api.yaml | k apply -f -
+```
+
+## Audit 3: Docker image
+
+```bash
+git diff 5041f3e HEAD -- src/Orders.Api/Dockerfile
+docker images orders-api
+```
+
+About 1.4 GB before and 255 MB after. The README says 963 MB and 174 MB, because it counts the unpacked files. Use one or the other.
 
 ```bash
 before=orders-api:5041f3e
 after=orders-api:$(git rev-parse --short HEAD)
 
-# The new version keeps its login keys in Redis, so it needs one. Run this part off camera.
-docker network create env-demo
-docker run -d --name env-redis --network env-demo redis:7-alpine
-
-docker run -d --name env-before -p 5081:8080 -e Store__Currency=EUR $before
-docker run -d --name env-after  -p 5082:8080 -e Store__Currency=EUR --network env-demo -e Redis__ConnectionString=env-redis:6379 $after
-curl localhost:5081/demo/currency; echo    # USD, ignored
-curl localhost:5082/demo/currency; echo    # EUR, used
-docker rm -f env-before env-after env-redis && docker network rm env-demo
+docker image inspect -f 'user: {{.Config.User}}' $before $after    # empty means root
+docker run --rm --entrypoint dotnet $before --list-sdks            # prints the SDK
+docker run --rm --entrypoint dotnet $after --list-sdks             # prints nothing
 ```
 
-Wait about 10 seconds before the `curl` commands. There is no database here, so do not show the container logs.
-
-In Kubernetes, show `env` and `envFrom` in `k8s/orders-api.yaml`. A `:` in a setting name becomes `__`.
-
-## Audit 2: Key Vault
-
-| Show | Say |
-|---|---|
-| `src/Shop.Defaults/KeyVaultConfiguration.cs` | Added last, so its secrets win. Skipped in Development. |
-| `src/Shop.Defaults/PrefixSecretManager.cs` | `shared--ConnectionStrings--Shop` becomes `ConnectionStrings:Shop` |
-| `src/Orders.Api/appsettings.Development.json` | Local defaults. Kept out of the image. |
-
-The same pattern works on AWS with another configuration provider. Local defaults plus a vault for deployed environments is a preference, and teams differ.
-
-Be clear on camera that the clusters use a Kubernetes Secret. The Key Vault code has unit tests but has not run against a live vault.
-
-## Audit 3: Docker image
-
-Docker images only, no cluster. Open the old and the new Dockerfile:
+Show that both are running, in both:
 
 ```bash
-git show 5041f3e:src/Orders.Api/Dockerfile
-cat src/Orders.Api/Dockerfile
+k get pods
+k exec deployment/orders-api -- whoami     # BEFORE: root. AFTER: fails, there is no such program
 ```
 
-Set `before` and `after` as in audit 1, then compare:
-
-```bash
-docker images orders-api                                          # size
-docker image inspect -f 'user: {{.Config.User}}' $before $after   # empty means root
-docker run --rm --entrypoint dotnet $before --list-sdks           # prints the SDK
-docker run --rm --entrypoint dotnet $after --list-sdks            # prints nothing
-docker run --rm --entrypoint sh $after                            # fails: there is no shell
-```
-
-`docker images` can show a larger size than the 963 MB and 174 MB in the README, which are the unpacked files. Use one or the other on screen.
-
-Point to [docs/docker-images.md](../docs/docker-images.md) for more: chiseled images, Alpine and Debian, private NuGet feeds, and credentials in CI.
+More examples: [docs/docker-images.md](../docs/docker-images.md)
 
 ## Audit 4: Health checks
 
-Both windows, at the same time:
+Both versions have a health check. The old one also checks the database, and Kubernetes uses it as the liveness probe:
 
 ```bash
-version
-./demo/04-health-checks.sh
+git show 5041f3e:src/Orders.Api/Program.cs | grep -A 12 'MapGet("/health"'
 ```
 
-- BEFORE: Kubernetes restarts healthy containers, because the liveness probe checks the database.
-- AFTER: 0 restarts, and `/health/deep` names SQL Server.
+Stop the database, in both, and watch:
 
-Where health checks are used:
+```bash
+k scale statefulset/sqlserver --replicas=0
+k get pods -w
+```
 
-| Platform | Is the app stuck? | Can it take traffic? |
-|---|---|---|
-| Kubernetes | Liveness probe, restarts the container | Readiness probe, stops traffic to the pod |
-| Azure Container Apps | Liveness probe | Readiness probe |
-| ECS on Fargate | `healthCheck` in the task definition | Load balancer health check |
-| A load balancer in front of VMs | Not its job | Health check, stops traffic to the VM |
+- BEFORE: after about 50 seconds every API pod restarts, and keeps restarting.
+- AFTER: 0 restarts.
+
+Press Ctrl+C, then show the reason in BEFORE:
+
+```bash
+k describe pod -l app=orders-api | grep -i liveness
+```
+
+In AFTER, the deep check names the broken dependency. No probe uses it. It is for people, and the same result goes to metrics:
+
+```bash
+k port-forward deployment/orders-api 8081:8081     # AFTER, leave it running
+curl localhost:8081/health/deep                    # from another terminal
+```
+
+Start the database again, in both. Wait until all pods are ready before the next audit:
+
+```bash
+k scale statefulset/sqlserver --replicas=1
+k get pods -w
+```
 
 More: [docs/health-checks.md](../docs/health-checks.md)
 
 ## Audit 5: Graceful shutdown
 
-BEFORE first. When it has finished, AFTER:
+The idea: send orders without a break, and restart the app while they are arriving. That is what every deployment does.
+
+Do one cluster at a time, because the load changes the numbers. You need two terminals for the same cluster.
+
+**BEFORE.** In a spare terminal, send 400 orders, 8 at a time, to port 8090:
 
 ```bash
-version
-./demo/05-graceful-shutdown.sh
+seq 400 | xargs -P8 -I{} curl -s -m 15 -o /dev/null -w '%{http_code}\n' \
+  -H 'Content-Type: application/json' -d '{"product":"book","amount":10}' \
+  localhost:8090/orders | sort | uniq -c
 ```
 
-- BEFORE: some orders fail.
-- AFTER: 0 fail.
+About 3 seconds later, in the left terminal:
 
-Show `preStop` and `terminationGracePeriodSeconds` in `k8s/orders-api.yaml`, then the platform table in [docs/graceful-shutdown.md](../docs/graceful-shutdown.md).
+```bash
+k rollout restart deployment/orders-api deployment/payments-api
+```
+
+The restart goes to BEFORE only, because `k` in this terminal is `shop-before`. The counts appear when all orders are done, in under a minute.
+
+**AFTER.** The same, with port 8080 and the right terminal:
+
+```bash
+seq 400 | xargs -P8 -I{} curl -s -m 15 -o /dev/null -w '%{http_code}\n' \
+  -H 'Content-Type: application/json' -d '{"product":"book","amount":10}' \
+  localhost:8080/orders | sort | uniq -c
+```
+
+```bash
+k rollout restart deployment/orders-api deployment/payments-api
+```
+
+| | Tested result |
+|---|---|
+| BEFORE | 389 × `200`, 11 × `000` |
+| AFTER | 400 × `200` |
+
+`000` means the connection failed, so that customer got no answer. The number changes from run to run. If BEFORE shows no failures, run it again.
+
+Then show the fix. `preStop` keeps the pod serving for 10 seconds while Kubernetes stops sending it traffic:
+
+```bash
+git diff 5041f3e HEAD -- k8s/orders-api.yaml
+```
+
+Other platforms: [docs/graceful-shutdown.md](../docs/graceful-shutdown.md)
 
 ## Audit 6: Logging
 
-Both windows:
+Place one order in each:
 
 ```bash
-version
-./demo/06-logging.sh
-kc logs deployment/orders-api --tail=3
+curl -i -H 'Content-Type: application/json' -d '{"product":"book","amount":10}' localhost:8090/orders
+curl -i -H 'Content-Type: application/json' -d '{"product":"book","amount":10}' localhost:8080/orders
 ```
 
-- BEFORE: `kubectl logs` is empty, because the app writes to a file inside the container.
-- AFTER: JSON lines, and one trace ID finds the order in both services.
+Read the logs, in both:
+
+```bash
+k logs -l app=orders-api --tail=3
+```
+
+- BEFORE: nothing. The log is a file inside the container, and it is gone when the container is replaced:
+
+  ```bash
+  k exec deployment/orders-api -- ls -l logs
+  ```
+
+- AFTER: JSON lines. Copy the `X-Trace-Id` from the order response, and find the same order in both services:
+
+  ```bash
+  k logs -l app=orders-api --tail=-1 | grep <trace-id>
+  k logs -l app=payments-api --tail=-1 | grep <trace-id>
+  ```
 
 ## Audit 7: Sessions and login keys
 
-Both windows:
+"Log in" is one API call, `POST /login`. The app answers with a login cookie, and `curl -c` saves it to a file. `GET /me` with that cookie returns your name, or 401 if the pod does not accept the cookie. Each cluster gets its own cookie file.
+
+**BEFORE.** Log in once, then ask "who am I?" 10 times:
 
 ```bash
-version
-./demo/07-shared-state.sh
+curl -c before.txt -H 'Content-Type: application/json' -d '{"userName":"asha"}' localhost:8090/login
+
+for i in $(seq 10); do curl -s -o /dev/null -w '%{http_code} ' -b before.txt localhost:8090/me; done; echo
 ```
 
-To show it by hand, log in and then make 10 requests. `mktemp` gives each window its own cookie file. This matters because cookies ignore the port, so both clusters count as the same site, `localhost`. For the same reason, do not use two tabs of one browser.
+A mix of `200` and `401`: logged in on one pod, logged out on the others.
+
+**AFTER.** The same on port 8080:
 
 ```bash
-cookies=$(mktemp)
-curl -s -c "$cookies" -H 'Content-Type: application/json' -d '{"userName":"asha"}' "$URL/login"
-for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null -w '%{http_code} ' -b "$cookies" "$URL/me"; done; echo
-rm "$cookies"
+curl -c after.txt -H 'Content-Type: application/json' -d '{"userName":"asha"}' localhost:8080/login
+
+for i in $(seq 10); do curl -s -o /dev/null -w '%{http_code} ' -b after.txt localhost:8080/me; done; echo
 ```
 
-- BEFORE: a mix of 200 and 401.
-- AFTER: only 200.
+Only `200`.
 
-Open `src/Orders.Api/SharedState.cs`. The session and the keys that protect the login cookie are both in Redis. Without the keys, users would still be logged out.
-
-## Audit 8: CPU, memory and an OOM kill
-
-AFTER only:
+**Optional, and it explains the problem well:** in BEFORE, use one pod, as on a single server.
 
 ```bash
-version
-./demo/08-resources.sh
-./demo/oom-kill.sh
+k scale deployment/orders-api --replicas=1
+k get pods -l app=orders-api      # wait until one is left
 ```
 
-`oom-kill.sh` lowers the memory limit of `orders-api` to 20Mi, so the new pod cannot start. It shows `OOMKilled` and exit code 137, places an order to show that the old pods still work, and puts the limit back.
+Log in and run the loop again: only `200`. Then scale up and run only the loop. The `401`s are back:
 
-Worth saying: a limit that is only a little too low is worse. At 40Mi the new pods passed their readiness check, replaced the old ones, and then died, so orders failed.
+```bash
+k scale deployment/orders-api --replicas=3
+k rollout status deployment/orders-api
+```
 
-Show `resources` in `k8s/orders-api.yaml`: a CPU request, no CPU limit, and a memory request and limit.
+Each old pod protects the cookie with its own key, so the other pods cannot read it. Now the keys and the session are in Redis:
+
+```bash
+cat src/Orders.Api/SharedState.cs
+rm before.txt after.txt
+```
+
+## Audit 8: CPU and memory
+
+Show `resources` in `k8s/orders-api.yaml`: a CPU request, no CPU limit, and a memory request and limit. Then compare, in both:
+
+```bash
+k describe pod -l app=orders-api | grep -E 'QoS|memory:'
+```
+
+BEFORE has no limit (`BestEffort`). AFTER has one (`Burstable`).
+
+In AFTER, give the app less memory than it needs:
+
+```bash
+k set resources deployment/orders-api --limits=memory=20Mi --requests=memory=20Mi
+k get pods -l app=orders-api -w
+```
+
+The new pod shows `OOMKilled`, then `CrashLoopBackOff`. Press Ctrl+C and show the reason:
+
+```bash
+k describe pod -l app=orders-api | grep -A 2 'Last State'      # OOMKilled, exit code 137
+```
+
+The three old pods still run, because `maxUnavailable: 0` keeps them until the new one is ready. Orders still work:
+
+```bash
+curl -H 'Content-Type: application/json' -d '{"product":"book","amount":10}' localhost:8080/orders
+```
+
+Give the memory back:
+
+```bash
+k set resources deployment/orders-api --limits=memory=256Mi --requests=memory=128Mi
+k rollout status deployment/orders-api
+```
+
+Say that in real life the limit is usually fine at first, and the app grows into it, for example through a memory leak. The result is the same: Kubernetes kills the container and restarts it.
+
+Use 20Mi. At 40Mi the new pods started, replaced the old ones, and then died, so orders failed.
 
 ## Audit 9: Background jobs
 
-Code only. Show the old version, where every pod reads the same list:
+There is no message queue in this repo. The `Orders` table is the queue: a job in every pod looks for paid orders that have no confirmation email yet.
+
+No real email is sent. The app waits 300 ms, adds a row to the `SentEmails` table and writes a log line. In AFTER the log line goes to the console. In BEFORE it goes to the file inside the container. So count the rows, which works the same in both.
+
+Place 10 orders at the same moment in each cluster:
 
 ```bash
-git show 5041f3e:src/Orders.Api/ConfirmationEmailJob.cs
+seq 10 | xargs -P10 -I{} curl -s -H 'Content-Type: application/json' -d '{"product":"queue-demo","amount":10}' localhost:8090/orders
+seq 10 | xargs -P10 -I{} curl -s -H 'Content-Type: application/json' -d '{"product":"queue-demo","amount":10}' localhost:8080/orders
 ```
 
-Then open `ClaimNextUnconfirmedAsync` in `src/Orders.Api/OrderStore.cs`. It finds and claims an order in one statement.
+Open a SQL prompt, in both:
+
+```bash
+k exec -it sqlserver-0 -- bash -c '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d Shop'
+```
+
+Count the emails for each order. `GO` runs the query, and `exit` leaves the prompt:
+
+```sql
+SELECT o.Id, COUNT(e.Id) AS Emails FROM Orders o LEFT JOIN SentEmails e ON e.OrderId = o.Id WHERE o.Product = 'queue-demo' GROUP BY o.Id;
+GO
+```
+
+Right after ordering, the counts are 0. After about 20 seconds:
+
+- BEFORE: most orders have 2 or 3 emails, because several pods took the same order.
+- AFTER: every order has exactly 1.
+
+In AFTER, show when each order was claimed and when its email was sent:
+
+```sql
+SELECT Id, PaidAt, ConfirmationClaimedAt, ConfirmationSentAt FROM Orders WHERE Product = 'queue-demo';
+GO
+```
+
+And which pod sent which email:
+
+```bash
+k logs -l app=orders-api --prefix --tail=-1 | grep 'Confirmation email sent' | tail -10 | cut -c1-60
+```
+
+To record it again, use another product name, so old orders are not counted.
+
+Then show the fix. The new code finds and claims an order in one SQL statement:
+
+```bash
+git diff 5041f3e HEAD -- src/Orders.Api/OrderStore.cs
+```
 
 | Where the work comes from | What stops two pods taking the same item | You still need |
 |---|---|---|
@@ -213,29 +455,9 @@ Then open `ClaimNextUnconfirmedAsync` in `src/Orders.Api/OrderStore.cs`. It find
 | Azure Service Bus | The broker: a message lock | An idempotent handler |
 | Amazon SQS | The broker: a visibility timeout | An idempotent handler |
 
-If you want numbers as well, run `./demo/09-background-jobs.sh` in one window at a time.
-
-## With one cluster
-
-If two clusters are too much for the machine, record all the BEFORE clips first, then all the AFTER clips. Do not source `use.sh`. Without it, the scripts use the `k8s-readiness` cluster on port 8080.
+## Clean up
 
 ```bash
-./scripts/compare-down.sh                # frees the memory and port 8080
-./scripts/setup.sh
-./scripts/deploy.sh step-00-before       # then record BEFORE: audits 4, 5, 6 and 7
-./scripts/deploy.sh                      # then record AFTER: audits 4 to 8
-```
-
-`version`, `kc` and `$URL` come from `use.sh`, so use these instead:
-
-```bash
-URL=http://localhost:8080
-kubectl --context kind-k8s-readiness get deployments -o wide    # shows the image tags
-kubectl --context kind-k8s-readiness logs deployment/orders-api --tail=3
-```
-
-## When you are done
-
-```bash
-./scripts/compare-down.sh                # deletes shop-before and shop-after only
+./scripts/compare-down.sh                                        # deletes shop-before and shop-after only
+az ad sp delete --id "$(az ad sp list --display-name sp-dotnet-audit --query '[0].appId' -o tsv)"
 ```

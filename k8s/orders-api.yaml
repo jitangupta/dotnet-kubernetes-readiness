@@ -45,6 +45,9 @@ spec:
           envFrom:
             - secretRef:
                 name: shared-secrets
+            - secretRef:
+                name: azure-identity # only for Key Vault from kind. On AKS, use workload identity.
+                optional: true
           env:
             - name: KeyVault__Uri
               value: ""
