@@ -33,17 +33,54 @@ k get deployments -o wide
 
 From here on, "both" means: run it in the left terminal and in the right terminal.
 
-To deploy a new commit to AFTER without creating the clusters again:
+### Build and deploy a change to AFTER, by hand
+
+Do this in the right terminal, in the WSL copy of the repo. `git pull` only updates the files. It does not build an image, and it does not change what is running in the cluster.
+
+**1. Get the code.** Pull, or edit the code yourself:
 
 ```bash
-TAG=$(git rev-parse --short HEAD)
-docker build -t orders-api:$TAG -f src/Orders.Api/Dockerfile src
-docker build -t payments-api:$TAG -f src/Payments.Api/Dockerfile src
-kind load docker-image orders-api:$TAG payments-api:$TAG --name shop-after
-
-sed "s/IMAGE_TAG/$TAG/" k8s/payments-api.yaml | kubectl --context kind-shop-after apply -f -
-sed "s/IMAGE_TAG/$TAG/" k8s/orders-api.yaml | kubectl --context kind-shop-after apply -f -
+git pull
 ```
+
+**2. Build the image.** Use a new tag for every build: `v1`, then `v2`, and so on.
+
+```bash
+docker build -t orders-api:v1 -f src/Orders.Api/Dockerfile src
+docker images orders-api
+```
+
+**3. Copy the image into the cluster.** The kind cluster cannot see the images in `docker images`. Without this step the new pod shows `ErrImagePull` or `ImagePullBackOff`.
+
+```bash
+kind load docker-image orders-api:v1 --name shop-after
+```
+
+**4. Put the tag in the YAML.** In `k8s/orders-api.yaml`, change the image line and save:
+
+```yaml
+          image: orders-api:v1      # was orders-api:IMAGE_TAG
+```
+
+**5. Deploy and check:**
+
+```bash
+k diff -f k8s/orders-api.yaml        # optional, shows what will change
+k apply -f k8s/orders-api.yaml
+k rollout status deployment/orders-api
+k get deployment orders-api -o wide  # the IMAGES column shows the new tag
+```
+
+If the new version is bad, go back to the previous one:
+
+```bash
+k rollout undo deployment/orders-api
+```
+
+- If you build again with the same tag, `k apply` says `unchanged` and the old pods keep running. That is why every build needs a new tag.
+- If you change only the YAML and no code, skip steps 2 to 4 and run step 5.
+- If you change `Payments.Api` or `Shop.Defaults`, do the same for `payments-api`, with `src/Payments.Api/Dockerfile` and `k8s/payments-api.yaml`.
+- Do not commit the tag. `deploy.sh` and `compare-up.sh` need `IMAGE_TAG` in the committed file.
 
 After a rollout, wait about 15 seconds before you call the app. Old pods keep answering while they shut down.
 
@@ -142,10 +179,10 @@ Now turn on Key Vault. In `k8s/orders-api.yaml`, change one value:
               value: "https://kv-dotnet-audit.vault.azure.net/"
 ```
 
-Deploy the file. `IMAGE_TAG` in it is replaced with the latest commit:
+Deploy the file. The image line must already have your tag, not `IMAGE_TAG` (see Setup). No new image is needed, because only a setting changed:
 
 ```bash
-sed "s/IMAGE_TAG/$(git rev-parse --short HEAD)/" k8s/orders-api.yaml | k apply -f -
+k apply -f k8s/orders-api.yaml
 k rollout status deployment/orders-api
 curl localhost:8080/demo/secret
 ```
@@ -161,11 +198,11 @@ curl localhost:8080/demo/secret
 - The old image does not have `/demo/secret`, so this audit runs in AFTER only.
 - The database password in these clusters still comes from a Kubernetes Secret. Say so.
 
-Turn it off again:
+Turn it off again. In `k8s/orders-api.yaml`, set `KeyVault__Uri` back to `""` and keep your image tag. Then:
 
 ```bash
-git restore k8s/orders-api.yaml
-sed "s/IMAGE_TAG/$(git rev-parse --short HEAD)/" k8s/orders-api.yaml | k apply -f -
+k apply -f k8s/orders-api.yaml
+k rollout status deployment/orders-api
 ```
 
 ## Audit 3: Docker image
@@ -179,7 +216,7 @@ About 1.4 GB before and 255 MB after. The README says 963 MB and 174 MB, because
 
 ```bash
 before=orders-api:5041f3e
-after=orders-api:$(git rev-parse --short HEAD)
+after=$(kubectl --context kind-shop-after get deployment orders-api -o jsonpath='{.spec.template.spec.containers[0].image}')
 
 docker image inspect -f 'user: {{.Config.User}}' $before $after    # empty means root
 docker run --rm --entrypoint dotnet $before --list-sdks            # prints the SDK
@@ -244,9 +281,7 @@ Do one cluster at a time, because the load changes the numbers. You need two ter
 **BEFORE.** In a spare terminal, send 400 orders, 8 at a time, to port 8090:
 
 ```bash
-seq 400 | xargs -P8 -I{} curl -s -m 15 -o /dev/null -w '%{http_code}\n' \
-  -H 'Content-Type: application/json' -d '{"product":"book","amount":10}' \
-  localhost:8090/orders | sort | uniq -c
+seq 400 | xargs -P8 -I{} curl -s -m 15 -o /dev/null -w '%{http_code}\n' -H 'Content-Type: application/json' -d '{"product":"book","amount":10}' localhost:8090/orders | sort | uniq -c
 ```
 
 About 3 seconds later, in the left terminal:
@@ -260,9 +295,7 @@ The restart goes to BEFORE only, because `k` in this terminal is `shop-before`. 
 **AFTER.** The same, with port 8080 and the right terminal:
 
 ```bash
-seq 400 | xargs -P8 -I{} curl -s -m 15 -o /dev/null -w '%{http_code}\n' \
-  -H 'Content-Type: application/json' -d '{"product":"book","amount":10}' \
-  localhost:8080/orders | sort | uniq -c
+seq 400 | xargs -P8 -I{} curl -s -m 15 -o /dev/null -w '%{http_code}\n' -H 'Content-Type: application/json' -d '{"product":"book","amount":10}' localhost:8080/orders | sort | uniq -c
 ```
 
 ```bash
@@ -303,6 +336,23 @@ k logs -l app=orders-api --tail=3
 
   ```bash
   k exec deployment/orders-api -- ls -l logs
+
+  # In the left terminal (BEFORE):
+
+  # Last 5 lines, from one pod
+  k exec deployment/orders-api -- sh -c 'tail -n 5 logs/*.log'
+
+  # Follow it live, Ctrl+C to stop
+  k exec deployment/orders-api -- sh -c 'tail -f logs/*.log'
+  # the sh command works only in before docker image, becuase after docker uses Chiseled ubuntu which does not have shell or apt like packages
+
+
+  # see pod based associated log files
+
+  for p in $(k get pods -l app=orders-api -o name); do
+    echo "== $p"
+    k exec $p -- sh -c 'ls -l logs; tail -n 2 logs/*.log'
+  done
   ```
 
 - AFTER: JSON lines. Copy the `X-Trace-Id` from the order response, and find the same order in both services:
@@ -315,6 +365,14 @@ k logs -l app=orders-api --tail=3
 ## Audit 7: Sessions and login keys
 
 "Log in" is one API call, `POST /login`. The app answers with a login cookie, and `curl -c` saves it to a file. `GET /me` with that cookie returns your name, or 401 if the pod does not accept the cookie. Each cluster gets its own cookie file.
+
+Where each thing is stored:
+
+| | BEFORE | AFTER |
+|---|---|---|
+| Login info (username) | In the cookie, on the client | In the cookie, on the client |
+| Key to read the cookie | In each pod, and different in each | In Redis, shared by all pods |
+| Session (the cart) | In each pod's memory | In Redis, shared by all pods |
 
 **BEFORE.** Log in once, then ask "who am I?" 10 times:
 
@@ -410,17 +468,40 @@ seq 10 | xargs -P10 -I{} curl -s -H 'Content-Type: application/json' -d '{"produ
 seq 10 | xargs -P10 -I{} curl -s -H 'Content-Type: application/json' -d '{"product":"queue-demo","amount":10}' localhost:8080/orders
 ```
 
-Open a SQL prompt, in both:
+Explain the two tables. `Orders` has one row for each order. `SentEmails` has one row for each email. They are connected by the order number: `SentEmails.OrderId` = `Orders.Id`. An example from BEFORE:
 
-```bash
-k exec -it sqlserver-0 -- bash -c '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d Shop'
+```
+Orders                          SentEmails
+Id    Product                   Id    OrderId  SentAt
+2582  queue-demo  ───────┬────► 4970  2582     10:33:48.813
+                         ├────► 4971  2582     10:33:48.875
+                         └────► 4972  2582     10:33:48.879
 ```
 
-Count the emails for each order. `GO` runs the query, and `exit` leaves the prompt:
+One order should have one email. Here three pods each sent one.
 
-```sql
-SELECT o.Id, COUNT(e.Id) AS Emails FROM Orders o LEFT JOIN SentEmails e ON e.OrderId = o.Id WHERE o.Product = 'queue-demo' GROUP BY o.Id;
+Wait about 20 seconds after placing the orders. Then show the rows for one order, in both. The query picks the newest `queue-demo` order, so there is no ID to change:
+
+```bash
+k exec -i sqlserver-0 -- bash -c '/opt/mssql-tools18/bin/sqlcmd -C -W -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d Shop' <<'SQL'
+DECLARE @id INT = (SELECT MAX(Id) FROM Orders WHERE Product = 'queue-demo');
+SELECT Id, Product FROM Orders WHERE Id = @id;
+SELECT Id, OrderId, SentAt FROM SentEmails WHERE OrderId = @id;
 GO
+SQL
+```
+
+Count the emails for each order, in both. Paste the whole block at the normal `$` prompt. It uses `-i` and not `-it`, because the interactive SQL prompt drops parts of pasted text:
+
+```bash
+k exec -i sqlserver-0 -- bash -c '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d Shop' <<'SQL'
+SELECT o.Id, COUNT(e.Id) AS Emails
+FROM Orders o
+LEFT JOIN SentEmails e ON e.OrderId = o.Id
+WHERE o.Product = 'queue-demo'
+GROUP BY o.Id;
+GO
+SQL
 ```
 
 Right after ordering, the counts are 0. After about 20 seconds:
@@ -430,9 +511,13 @@ Right after ordering, the counts are 0. After about 20 seconds:
 
 In AFTER, show when each order was claimed and when its email was sent:
 
-```sql
-SELECT Id, PaidAt, ConfirmationClaimedAt, ConfirmationSentAt FROM Orders WHERE Product = 'queue-demo';
+```bash
+k exec -i sqlserver-0 -- bash -c '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d Shop' <<'SQL'
+SELECT Id, PaidAt, ConfirmationClaimedAt, ConfirmationSentAt
+FROM Orders
+WHERE Product = 'queue-demo';
 GO
+SQL
 ```
 
 And which pod sent which email:

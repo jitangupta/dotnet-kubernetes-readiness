@@ -23,7 +23,7 @@ spec:
       terminationGracePeriodSeconds: 45
       containers:
         - name: orders-api
-          image: orders-api:IMAGE_TAG
+          image: orders-api:v1
           ports:
             - containerPort: 8080
             - containerPort: 8081 # metrics and /health/deep, not in the Service on purpose
